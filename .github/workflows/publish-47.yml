@@ -1,0 +1,35 @@
+name: Публикация проверенной версии Android 47
+on:
+  push:
+    branches: ['release/android-47']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Проверить APK и опубликовать с описанием одним коммитом
+        run: |
+          set -euo pipefail
+          (cd transfer && sha256sum -c checksums.txt)
+          cat transfer/part-?? > "$RUNNER_TEMP/app.apk"
+          cd "$RUNNER_TEMP"
+          echo "39f63e42445dcc6e5023f5607ad9e55ef51b7d67385b6b074237844e922ef1c6  app.apk" | sha256sum -c -
+          test "$(wc -c < app.apk)" -eq 23863982
+          test "$(unzip -p app.apk assets/tonnel-delivery.txt)" = "ricloned/tonnel-android-updates/main/v1"
+          test "$(git hash-object app.apk)" = "38607fc42dadc6f3c0f144de2e06b1045248a550"
+          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          "$signer" verify --print-certs app.apk | grep -F "Signer #1 certificate SHA-256 digest: 0f646106ff03bcb83a2360666a56cd87b48cbf5491fc86280b8bdc850bf9e0f2"
+          cd "$GITHUB_WORKSPACE"
+          git fetch --depth=1 origin refs/heads/main
+          test "$(git rev-parse FETCH_HEAD)" = "cadddd952b0d8281e32facb74b0f97fc56002557"
+          git switch --detach FETCH_HEAD
+          test ! -e update.json && test ! -e app.apk
+          cp "$RUNNER_TEMP/app.apk" app.apk
+          printf '%s' '{"version_code":47,"version_name":"1.0.47","notes":"Обновление Android. Прямое подключение к семейным серверам, проверка и повтор загрузки APK.","size":23863982,"sha256":"39f63e42445dcc6e5023f5607ad9e55ef51b7d67385b6b074237844e922ef1c6","url":"https://raw.githubusercontent.com/ricloned/tonnel-android-updates/main/app.apk"}' > update.json
+          git add -- app.apk update.json
+          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Android 1.0.47"
+          git push origin HEAD:refs/heads/main
