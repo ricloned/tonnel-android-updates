@@ -21,8 +21,9 @@ jobs:
           test "$(wc -c < app.apk)" -eq 23863982
           test "$(unzip -p app.apk assets/tonnel-delivery.txt)" = "ricloned/tonnel-android-updates/main/v1"
           test "$(git hash-object app.apk)" = "38607fc42dadc6f3c0f144de2e06b1045248a550"
-          signer="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
-          "$signer" verify --print-certs app.apk | grep -F "Signer #1 certificate SHA-256 digest: 0f646106ff03bcb83a2360666a56cd87b48cbf5491fc86280b8bdc850bf9e0f2"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app.apk > cert.txt
+          grep -i 'SHA-256' cert.txt
+          grep -Fx "Signer #1 certificate SHA-256 digest: 0f646106ff03bcb83a2360666a56cd87b48cbf5491fc86280b8bdc850bf9e0f2" cert.txt
           cd "$GITHUB_WORKSPACE"
           git fetch --depth=1 origin refs/heads/main
           test "$(git rev-parse FETCH_HEAD)" = "cadddd952b0d8281e32facb74b0f97fc56002557"
@@ -33,3 +34,8 @@ jobs:
           git add -- app.apk update.json
           git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Android 1.0.47"
           git push origin HEAD:refs/heads/main
+          url="https://raw.githubusercontent.com/ricloned/tonnel-android-updates/$(git rev-parse HEAD)"
+          curl --retry 4 --retry-all-errors -fsSL "$url/update.json" -o "$RUNNER_TEMP/metadata.json"
+          cmp update.json "$RUNNER_TEMP/metadata.json"
+          curl --retry 4 --retry-all-errors -fsSL "$url/app.apk" -o "$RUNNER_TEMP/received.apk"
+          cmp app.apk "$RUNNER_TEMP/received.apk"
